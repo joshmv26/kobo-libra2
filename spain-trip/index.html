@@ -1,0 +1,99 @@
+<title>Rick and Vicky's Spain Trip</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Hanken+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday travel card, warm and simple
+   IDEA a pocket card handed to guests: three big destination tiles and a call button
+   PICTURE a Catalan coast band: sea, hills, sun, a little chapel
+   COLOUR Mediterranean blue ground band, warm white, terracotta accent
+   TYPE Fraunces display + Hanken Grotesk text
+   LAYOUT one column, phone first; scene band on top, then the four big buttons */
+:root{color-scheme:light dark;--bg:light-dark(#fbf7f0,#0e1620);--ink:light-dark(#14202b,#f2ede4);--muted:light-dark(#4d5a66,#b6bfc8);--sea:light-dark(#0f5c8c,#0b3a5a);--sea2:light-dark(#1c7fb8,#13557f);--sky:light-dark(#bfe3f5,#152b44);--sun:light-dark(#f4b23e,#e8a33a);--hill:light-dark(#d98b5f,#8a4e33);--hill2:light-dark(#b86a44,#6a3a26);--terra:#c4512a;--card:light-dark(#ffffff,#16222e);--edge:light-dark(#e6dccd,#263544)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.scene{position:relative;height:clamp(170px,32vw,260px);margin-top:calc(-1*env(safe-area-inset-top,0px));background:var(--sky);overflow:hidden}
+.scene svg{position:absolute;inset:0;width:100%;height:100%}
+.wrap{max-width:560px;margin:0 auto;padding:22px max(5vw,16px,env(safe-area-inset-right,0px)) calc(32px + env(safe-area-inset-bottom,0px)) max(5vw,16px,env(safe-area-inset-left,0px))}
+h1{font:700 clamp(32px,8vw,44px)/1.05 Fraunces,Georgia,serif;letter-spacing:-.02em;margin:0 0 6px}
+.sub{color:var(--muted);margin:0 0 22px;font-size:16px}
+.go{display:flex;align-items:center;gap:16px;min-height:96px;padding:18px 20px;margin-bottom:14px;border-radius:20px;background:var(--sea);color:#fff;text-decoration:none;box-shadow:0 2px 0 rgba(0,0,0,.12);transition:transform .08s}
+.go:active{transform:scale(.98)}
+.go:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.go .ic{flex:0 0 56px;height:56px;border-radius:16px;background:rgba(255,255,255,.16);display:grid;place-items:center}
+.go .ic svg{width:32px;height:32px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.go .t{flex:1}
+.go b{display:block;font-size:26px;line-height:1.1;font-weight:700}
+.go small{display:block;font-size:15px;opacity:.85;margin-top:3px}
+.go .ar{font-size:28px;opacity:.8}
+.go.camp{background:#2f7d4f}
+.go.church{background:#6b3fa0}
+.go.call{background:var(--terra);margin-top:22px}
+.num{text-align:center;font-size:18px;font-weight:600;margin:4px 0 26px;letter-spacing:.02em}
+.help{background:var(--card);border:1px solid var(--edge);border-radius:16px;padding:16px 18px;font-size:16px}
+.help h2{font-size:17px;margin:0 0 8px}
+.help ol{margin:0;padding-left:20px}
+.help li{margin-bottom:4px}
+</style>
+
+<div class="scene" aria-hidden="true">
+  <svg viewBox="0 0 800 260" preserveAspectRatio="xMidYMax slice">
+    <circle cx="610" cy="78" r="38" fill="var(--sun)"/>
+    <path d="M0 170 C120 120 220 140 320 115 C420 92 520 130 640 108 C720 96 770 112 800 118 V260 H0Z" fill="var(--hill)" opacity=".55"/>
+    <path d="M0 190 C140 150 260 170 360 150 C470 128 560 165 800 140 V260 H0Z" fill="var(--hill2)"/>
+    <g transform="translate(300 118)">
+      <rect x="0" y="14" width="34" height="22" fill="var(--bg)"/>
+      <path d="M-3 15 L17 2 L37 15Z" fill="var(--terra)"/>
+      <rect x="22" y="-6" width="9" height="20" fill="var(--bg)"/>
+      <path d="M26.5 -16 V-6 M22 -11 H31" stroke="var(--bg)" stroke-width="2.5"/>
+      <rect x="13" y="24" width="8" height="12" rx="4" fill="var(--hill2)"/>
+    </g>
+    <path d="M0 205 C200 195 600 200 800 192 V260 H0Z" fill="var(--sea2)"/>
+    <path d="M0 222 C200 214 600 220 800 212 V260 H0Z" fill="var(--sea)"/>
+    <g stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".55">
+      <path d="M90 232 h26 M240 242 h34 M430 230 h24 M590 244 h30 M700 228 h20"/>
+    </g>
+  </svg>
+</div>
+
+<main class="wrap">
+  <h1>Rick and Vicky's Spain Mission Trip</h1>
+  <p class="sub">Tap a button and Apple Maps opens with directions.</p>
+
+  <a class="go home" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr=41.658722,2.460028&amp;dirflg=d">
+    <span class="ic"><svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg></span>
+    <span class="t"><b>Josh&amp;Marta</b><small>Home</small></span>
+    <span class="ar">›</span>
+  </a>
+
+  <a class="go camp" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr=42.204333,2.736167&amp;dirflg=d">
+    <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 3 2 20h20Z"/><path d="M12 3v17M9 20l3-6 3 6"/></svg></span>
+    <span class="t"><b>Eben-Ezer</b><small>Camp</small></span>
+    <span class="ar">›</span>
+  </a>
+
+  <a class="go church" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr=Carrer%20de%20Castellbisbal%207%2C%2008035%20Barcelona%2C%20Spain&amp;dirflg=d">
+    <span class="ic"><svg viewBox="0 0 24 24"><path d="M12 2v5M10 4h4"/><path d="M6 21V11l6-4 6 4v10Z"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/></svg></span>
+    <span class="t"><b>Church</b><small>Carrer de Castellbisbal, 7, Barcelona</small></span>
+    <span class="ar">›</span>
+  </a>
+
+  <a class="go call" target="_blank" rel="noopener" href="tel:+34661387266">
+    <span class="ic"><svg viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2Z"/></svg></span>
+    <span class="t"><b>Call Josh</b><small>Tap to call</small></span>
+    <span class="ar">›</span>
+  </a>
+  <p class="num">+34 661 387 266</p>
+
+  <div class="help">
+    <h2>Keep this on your iPhone</h2>
+    <ol>
+      <li>Open this page in Safari.</li>
+      <li>Tap the Share button (square with an arrow).</li>
+      <li>Tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+    </ol>
+  </div>
+</main>
