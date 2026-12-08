@@ -13,7 +13,9 @@ import hashlib
 import io
 import json
 import os
+import re
 import secrets
+import sqlite3
 import shutil
 import subprocess
 import sys
@@ -37,6 +39,8 @@ TOKEN = secrets.token_urlsafe(16)
 MAC = sys.platform == "darwin"
 EDIT_LOCK = threading.Lock()
 RECURSIVE_LIMIT = 20000
+RATINGS_DB = HOME / ".photo_dedupe_app.sqlite"
+FORMAT_EXT = {"JPEG": ".jpg", "PNG": ".png", "HEIF": ".heic", "WEBP": ".webp", "TIFF": ".tif"}
 
 
 # --------------------------------------------------------------------------
@@ -155,6 +159,7 @@ def info(path):
                 out["taken"] = str(taken)
             out["editable"] = getattr(img, "n_frames", 1) == 1 and \
                 Path(path).suffix.lower() in VISUAL_EXT
+            out.update(exif_details(exif))
     except Exception:
         pass
     return out
@@ -171,7 +176,7 @@ def load_for_edit(path):
     return img, fmt, exif, icc
 
 
-def save_edit(img, path, fmt, exif, icc):
+def save_edit(img, path, fmt, exif, icc, quality=None):
     kw = {}
     if exif is not None and len(exif):
         exif[0x0112] = 1  # pixels are now upright
@@ -181,9 +186,11 @@ def save_edit(img, path, fmt, exif, icc):
     if fmt == "JPEG":
         if img.mode not in ("RGB", "L", "CMYK"):
             img = img.convert("RGB")
-        kw["quality"] = 95
+        kw["quality"] = quality or 95
     elif fmt in ("HEIF", "WEBP"):
-        kw["quality"] = 92
+        kw["quality"] = quality or 92
+    elif fmt == "PNG" and img.mode == "CMYK":
+        img = img.convert("RGB")
     p = Path(path)
     tmp = p.with_name(f".{p.stem}.editing{p.suffix}")
     try:
@@ -204,17 +211,25 @@ def unique_name(path, tag):
     return cand
 
 
-def rotate(path, degrees):
-    """degrees: positive = clockwise."""
+def rotate(path, degrees=0, flip=None):
+    """degrees: positive = clockwise. flip: 'h' or 'v'."""
     degrees %= 360
-    if not degrees:
+    ops = []
+    if degrees:
+        ops.append({90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180,
+                    270: Image.Transpose.ROTATE_90}[degrees])
+    if flip == "h":
+        ops.append(Image.Transpose.FLIP_LEFT_RIGHT)
+    elif flip == "v":
+        ops.append(Image.Transpose.FLIP_TOP_BOTTOM)
+    if not ops:
         return
     with EDIT_LOCK:
         img, fmt, exif, icc = load_for_edit(path)
-        op = {90: Image.Transpose.ROTATE_270, 180: Image.Transpose.ROTATE_180,
-              270: Image.Transpose.ROTATE_90}[degrees]
+        for op in ops:
+            img = img.transpose(op)
         backup_before_edit(path)
-        save_edit(img.transpose(op), path, fmt, exif, icc)
+        save_edit(img, path, fmt, exif, icc)
 
 
 def crop(path, x, y, w, h, as_copy):
@@ -234,6 +249,216 @@ def crop(path, x, y, w, h, as_copy):
             dest = path
         save_edit(out, dest, fmt, exif, icc)
         return dest
+
+
+def _num(v):
+    try:
+        return float(v)
+    except Exception:
+        return None
+
+
+def exif_details(exif):
+    """Camera, lens, exposure and GPS, in plain words."""
+    d = {}
+    ex = exif.get_ifd(0x8769)
+    cam = " ".join(str(exif.get(t, "")).strip("\x00 ") for t in (271, 272)).strip()
+    if cam:
+        d["camera"] = cam
+    if ex.get(42036):
+        d["lens"] = str(ex[42036]).strip("\x00 ")
+    parts = []
+    t = _num(ex.get(33434))
+    if t:
+        parts.append(f"1/{round(1/t)} s" if t < 1 else f"{t:g} s")
+    f = _num(ex.get(33437))
+    if f:
+        parts.append(f"f/{f:g}")
+    if ex.get(34855):
+        parts.append(f"ISO {ex[34855]}")
+    fl = _num(ex.get(37386))
+    if fl:
+        parts.append(f"{fl:g} mm")
+    if parts:
+        d["exposure"] = " · ".join(parts)
+    try:
+        g = exif.get_ifd(0x8825)
+        if g.get(2) and g.get(4):
+            conv = lambda v: float(v[0]) + float(v[1]) / 60 + float(v[2]) / 3600
+            lat, lon = conv(g[2]), conv(g[4])
+            if g.get(1) == "S":
+                lat = -lat
+            if g.get(3) == "W":
+                lon = -lon
+            d["gps"] = [round(lat, 6), round(lon, 6)]
+    except Exception:
+        pass
+    return d
+
+
+# --------------------------------------------------------------------------
+# Ratings (0 = none, 1-5 stars, -1 = rejected), kept in a small database
+# --------------------------------------------------------------------------
+
+_RDB = None
+_RLOCK = threading.Lock()
+
+
+def rdb():
+    global _RDB
+    if _RDB is None:
+        _RDB = sqlite3.connect(str(RATINGS_DB), check_same_thread=False)
+        _RDB.execute("CREATE TABLE IF NOT EXISTS ratings (path TEXT PRIMARY KEY, rating INT)")
+    return _RDB
+
+
+def ratings_under(folder):
+    folder = folder.rstrip("/") + "/"
+    with _RLOCK:
+        rows = rdb().execute("SELECT path, rating FROM ratings WHERE path >= ? AND path < ?",
+                             (folder, folder + "￿")).fetchall()
+    return dict(rows)
+
+
+def set_rating(paths, rating):
+    with _RLOCK:
+        db = rdb()
+        for p in paths:
+            if rating:
+                db.execute("INSERT OR REPLACE INTO ratings VALUES (?, ?)", (p, rating))
+            else:
+                db.execute("DELETE FROM ratings WHERE path = ?", (p,))
+        db.commit()
+
+
+def moved_rating(old, new):
+    with _RLOCK:
+        db = rdb()
+        db.execute("UPDATE OR REPLACE ratings SET path = ? WHERE path = ?", (new, old))
+        db.commit()
+
+
+# --------------------------------------------------------------------------
+# File operations: Trash, rename, move/copy, resize/convert
+# --------------------------------------------------------------------------
+
+def _as(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def trash(paths):
+    paths = [p for p in paths if os.path.exists(p)]
+    done = []
+    if MAC:
+        # Finder's Trash, so "Put Back" works.
+        for i in range(0, len(paths), 100):
+            chunk = paths[i:i + 100]
+            items = ", ".join(f"(POSIX file {_as(p)} as alias)" for p in chunk)
+            r = subprocess.run(["osascript", "-e", f'tell application "Finder" to delete {{{items}}}'],
+                               capture_output=True, text=True)
+            if r.returncode == 0:
+                done += chunk
+    rest = [p for p in paths if p not in set(done)]
+    if rest:  # fallback: move into ~/.Trash ourselves
+        bin_ = HOME / ".Trash"
+        bin_.mkdir(exist_ok=True)
+        for p in rest:
+            shutil.move(p, str(dd.unique_dest(bin_ / Path(p).name)))
+            done.append(p)
+    set_rating(done, 0)
+    return len(done)
+
+
+def date_taken(path):
+    try:
+        with Image.open(path) as img:
+            exif = img.getexif()
+            t = exif.get_ifd(0x8769).get(36867) or exif.get(306)
+            if t:
+                return str(t)[:10].replace(":", "-")
+    except Exception:
+        pass
+    return time.strftime("%Y-%m-%d", time.localtime(os.stat(path).st_mtime))
+
+
+def rename_plan(paths, pattern, start=1, limit=None):
+    """Pattern tokens: {name} old name, {n} counter, {date} date taken."""
+    pad = len(str(start + len(paths) - 1))
+    plan = []
+    for i, p in enumerate(paths[:limit]):
+        old = Path(p)
+        name = pattern
+        name = name.replace("{name}", old.stem)
+        name = name.replace("{n}", str(start + i).zfill(pad))
+        if "{date}" in name:
+            name = name.replace("{date}", date_taken(p))
+        name = re.sub(r'[/:\x00]', "-", name).strip() or old.stem
+        if len(paths) > 1 and "{n}" not in pattern and "{name}" not in pattern:
+            name += f" {str(start + i).zfill(pad)}"
+        plan.append((p, str(old.with_name(name + old.suffix))))
+    finals = [b for _, b in plan]
+    if len(set(f.lower() for f in finals)) != len(finals):
+        raise ValueError("Two photos would get the same name. Add {n} to the pattern.")
+    moving = set(paths)
+    for a, b in plan:
+        if b != a and os.path.exists(b) and b not in moving:
+            raise ValueError(f'"{Path(b).name}" already exists in that folder.')
+    return plan
+
+
+def rename(paths, pattern, start=1):
+    full = rename_plan(paths, pattern, start)
+    plan = [(a, b) for a, b in full if a != b]
+    temps = []
+    for a, b in plan:  # two steps so names can be swapped safely
+        t = f"{a}.renaming-{secrets.token_hex(3)}"
+        os.rename(a, t)
+        temps.append((a, t, b))
+    for a, t, b in temps:
+        os.rename(t, b)
+        moved_rating(a, b)
+    return [b for _, b in full]
+
+
+def move_or_copy(paths, dest, copy):
+    dest = Path(dest).expanduser()
+    dest.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for p in paths:
+        target = dd.unique_dest(dest / Path(p).name)
+        if copy:
+            shutil.copy2(p, target)
+        else:
+            shutil.move(p, str(target))
+            moved_rating(p, str(target))
+        n += 1
+    return n
+
+
+def resize_batch(paths, long_side, fmt, quality, folder):
+    out, errors = 0, []
+    for p in paths:
+        try:
+            with EDIT_LOCK:
+                img, f0, exif, icc = load_for_edit(p)
+            target = f0 if fmt in (None, "", "same") else fmt
+            if long_side and max(img.size) > long_side:
+                img.thumbnail((long_side, long_side), Image.LANCZOS)
+            if target == "JPEG" and img.mode in ("RGBA", "LA", "P"):
+                bg = Image.new("RGB", img.size, (255, 255, 255))
+                rgba = img.convert("RGBA")
+                bg.paste(rgba, mask=rgba.split()[3])
+                img = bg
+            src = Path(p)
+            ddir = src.parent / folder
+            ddir.mkdir(exist_ok=True)
+            ext = src.suffix if target == f0 else FORMAT_EXT.get(target, src.suffix)
+            dest = dd.unique_dest(ddir / (src.stem + ext))
+            save_edit(img, str(dest), target, exif, icc, quality)
+            out += 1
+        except Exception as e:
+            errors.append(f"{Path(p).name}: {e}")
+    return {"done": out, "errors": errors[:20]}
 
 
 # --------------------------------------------------------------------------
@@ -277,6 +502,9 @@ def list_folder(path, recursive):
                 truncated = True
                 break
     dirs.sort(key=lambda d: d["name"].lower())
+    rat = ratings_under(path)
+    for im in images:
+        im["r"] = rat.get(im["p"], 0)
     parent = str(Path(path).parent)
     return {"path": path, "parent": parent if parent != path else None,
             "dirs": dirs, "images": images, "truncated": truncated}
@@ -387,7 +615,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/thumb":
                 return self.send(200, thumbnail(arg("p"), int(arg("s", "400"))), "image/jpeg", True)
             if u.path == "/api/view":
-                return self.send(200, jpeg_bytes(open_for_display(arg("p"), 3000), 90),
+                side = 12000 if arg("full") == "1" else 3000
+                return self.send(200, jpeg_bytes(open_for_display(arg("p"), side), 90),
                                  "image/jpeg", True)
             if u.path == "/api/info":
                 return self.send(200, info(arg("p")))
@@ -408,8 +637,39 @@ class Handler(BaseHTTPRequestHandler):
         b = json.loads(self.rfile.read(n) or b"{}")
         try:
             if u.path == "/api/rotate":
-                rotate(b["p"], int(b["deg"]))
-                return self.send(200, {"v": version(b["p"])})
+                paths = b.get("paths") or [b["p"]]
+                errs = []
+                for p in paths:
+                    try:
+                        rotate(p, int(b.get("deg", 0)), b.get("flip"))
+                    except Exception as e:
+                        errs.append(f"{Path(p).name}: {e}")
+                if errs and len(paths) == 1:
+                    raise ValueError(errs[0])
+                return self.send(200, {"v": version(paths[0]),
+                                       "versions": {p: version(p) for p in paths if os.path.exists(p)},
+                                       "errors": errs})
+            if u.path == "/api/rate":
+                set_rating(b["paths"], int(b["rating"]))
+                return self.send(200, {})
+            if u.path == "/api/trash":
+                return self.send(200, {"done": trash(b["paths"])})
+            if u.path == "/api/rename":
+                if b.get("dry"):
+                    plan = rename_plan(b["paths"], b["pattern"], int(b.get("start", 1)), 6)
+                    return self.send(200, {"names": [Path(x).name for _, x in plan]})
+                return self.send(200, {"paths": rename(b["paths"], b["pattern"], int(b.get("start", 1)))})
+            if u.path == "/api/move-to":
+                return self.send(200, {"done": move_or_copy(b["paths"], b["dest"], bool(b.get("copy")))})
+            if u.path == "/api/resize":
+                ls = int(b.get("long") or 0) or None
+                q = int(b.get("quality") or 0) or None
+                return self.send(200, resize_batch(b["paths"], ls, b.get("format"), q,
+                                                   b.get("folder") or "Resized"))
+            if u.path == "/api/open-in":
+                if MAC:
+                    subprocess.run(["open", "-a", b.get("app", "Preview")] + b["paths"])
+                return self.send(200, {})
             if u.path == "/api/crop":
                 dest = crop(b["p"], float(b["x"]), float(b["y"]), float(b["w"]),
                             float(b["h"]), bool(b.get("copy")))
