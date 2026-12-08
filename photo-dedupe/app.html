@@ -518,6 +518,12 @@ stage.addEventListener('wheel', e => {
   else if (Z.z > 1.01) { Z.x -= e.deltaX; Z.y -= e.deltaY; applyT(); }
   else if (Math.abs(e.deltaX) > 30 && !stage._swipe) { stage._swipe = true; show(S.vi + (e.deltaX > 0 ? 1 : -1)); setTimeout(() => stage._swipe = false, 500); }
 }, {passive: false});
+// Safari sends trackpad pinches as gesture events
+let g0 = 1;
+stage.addEventListener('gesturestart', e => { e.preventDefault(); g0 = Z.z; });
+stage.addEventListener('gesturechange', e => { e.preventDefault(); if (!cropping) zoomAt(g0 * e.scale, e.clientX, e.clientY); });
+$('#cmpgrid').addEventListener('gesturestart', e => { e.preventDefault(); g0 = C.z; });
+$('#cmpgrid').addEventListener('gesturechange', e => { e.preventDefault(); C.z = Math.max(1, Math.min(20, g0 * e.scale)); if (C.z === 1) C.x = C.y = 0; renderCompare(); });
 let pan = null;
 stage.addEventListener('pointerdown', e => { if (cropping || Z.z <= 1.01 || e.target.closest('button')) return; pan = {x: e.clientX - Z.x, y: e.clientY - Z.y}; stage.setPointerCapture(e.pointerId); });
 stage.addEventListener('pointermove', e => { if (pan) { Z.x = e.clientX - pan.x; Z.y = e.clientY - pan.y; applyT(); } });
