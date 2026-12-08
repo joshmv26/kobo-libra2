@@ -1,5 +1,38 @@
 # Photo Dedupe (macOS)
 
+## The app: browse, view, rotate, crop, find duplicates
+
+Double-click **`Open Photos App.command`**. It opens in your web browser (it runs
+only on your Mac; nothing goes online). Keep the Terminal window open while you use
+it, and close it to quit.
+
+- **Sidebar**: your drives (under /Volumes), Pictures, Desktop, recent folders, and
+  the sub-folders of where you are. **Open folder…** shows the normal Mac folder picker.
+- **Big thumbnails**: drag the **Size** slider. Search by name, sort by name, date or
+  size. Tick **Sub-folders** to see every photo inside a folder and all its
+  sub-folders at once (handy for finding something on a big drive).
+- **Viewer**: double-click a photo, or select it and press **Space** (like Quick Look).
+  Use **← →** to flip through, and **Esc** or **Space** to go back. Double-click the photo
+  to zoom to 100%. **Show in Finder** reveals the file.
+- **Rotate**: press **R** (right) or **L** (left), or click the buttons. It's saved
+  to the file automatically a moment later.
+- **Crop**: press **C**, drag the corners (or draw a new box), optionally pick
+  Square / 4:3 / 3:2 / 16:9, then **Enter** or **Crop**. **Save as copy** keeps
+  the original untouched and creates `name (cropped).jpg`.
+- **Undo**: **↶ Undo** / **⌘Z** restores the previous version. Before every rotate or
+  crop the original is copied to `~/.photo_viewer_backups`. You can empty that
+  folder whenever you're happy with your edits.
+- **Find duplicates**: scans the current folder and everything in it, shows each
+  group (green = keep, red = move), and lets you click **Keep this one instead**
+  or untick a group. **Move** puts duplicates in `_Duplicates`, with **Undo move**.
+
+Edits re-save the photo at high quality (JPEG quality 95) and keep the camera info (date, GPS, etc.).
+Camera RAW files can be viewed but not edited.
+
+---
+
+## The command-line duplicate finder
+
 Finds duplicate and near-duplicate photos in a folder or on a whole drive. In each
 set of duplicates it **keeps the copy with the highest resolution** and moves the
 others into a `_Duplicates` folder. Nothing is deleted: once you've checked that

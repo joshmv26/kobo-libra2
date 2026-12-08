@@ -139,8 +139,11 @@ class Cache:
         self.db.commit()
 
 
-def scan(roots, exclude, workers, use_cache):
+def scan(roots, exclude, workers, use_cache, progress=None):
+    """progress(done, total) is called as files are analyzed (used by the app)."""
     print("Finding image files...")
+    if progress:
+        progress(0, 0)
     paths = [str(p) for p in find_images(roots, exclude)]
     print(f"  found {len(paths):,} files")
 
@@ -168,6 +171,8 @@ def scan(roots, exclude, workers, use_cache):
                     print(f"  ! skipped a file: {e}")
                     continue
                 results.append(info)
+                if progress:
+                    progress(n, len(todo))
                 if cache:
                     cache.put(info)
                 if n % 200 == 0 or n == len(todo):
