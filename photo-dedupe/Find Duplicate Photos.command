@@ -1,7 +1,7 @@
 #!/bin/bash
 # Double-click this file on your Mac. Drag a folder or drive onto the window when asked.
 cd "$(dirname "$0")"
-python3 -c "import PIL, imagehash, pillow_heif" 2>/dev/null || python3 -m pip install --user -r requirements.txt
+python3 -c "import PIL, pillow_heif" 2>/dev/null || python3 -m pip install --user -r requirements.txt
 echo
 read -r -p "Drag the folder or drive to scan here, then press Return: " FOLDER
 FOLDER=$(printf '%s' "$FOLDER" | sed -e 's/ *$//' -e 's/^"//' -e 's/"$//' -e 's/\\\(.\)/\1/g')

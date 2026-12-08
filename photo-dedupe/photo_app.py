@@ -24,11 +24,12 @@ import threading
 import time
 import urllib.parse
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import dedupe_photos as dd
-from dedupe_photos import Image, ImageOps, VISUAL_EXT, RAW_EXT, SKIP_DIR_SUFFIXES
+from dedupe_photos import Image, ImageOps, ImageEnhance, VISUAL_EXT, RAW_EXT, SKIP_DIR_SUFFIXES
 
 HERE = Path(__file__).resolve().parent
 HOME = Path.home()
@@ -37,8 +38,10 @@ BACKUP_DIR = HOME / ".photo_viewer_backups"
 SETTINGS = HOME / ".photo_dedupe_app.json"
 TOKEN = secrets.token_urlsafe(16)
 MAC = sys.platform == "darwin"
+ANDROID = "com.termux" in os.environ.get("PREFIX", "") or Path("/system/build.prop").exists()
+CHROMEOS = Path("/mnt/chromeos").is_dir() or Path("/opt/google/cros-containers").is_dir()
 EDIT_LOCK = threading.Lock()
-RECURSIVE_LIMIT = 20000
+RECURSIVE_LIMIT = 100000
 RATINGS_DB = HOME / ".photo_dedupe_app.sqlite"
 FORMAT_EXT = {"JPEG": ".jpg", "PNG": ".png", "HEIF": ".heic", "WEBP": ".webp", "TIFF": ".tif"}
 
@@ -359,14 +362,49 @@ def trash(paths):
             if r.returncode == 0:
                 done += chunk
     rest = [p for p in paths if p not in set(done)]
-    if rest:  # fallback: move into ~/.Trash ourselves
-        bin_ = HOME / ".Trash"
-        bin_.mkdir(exist_ok=True)
-        for p in rest:
-            shutil.move(p, str(dd.unique_dest(bin_ / Path(p).name)))
-            done.append(p)
+    log = load_json(SETTINGS, {})
+    for p in rest:  # elsewhere: a visible "Photos Trash" folder on the same storage
+        bin_ = trash_dir_for(p)
+        bin_.mkdir(parents=True, exist_ok=True)
+        dest = dd.unique_dest(bin_ / Path(p).name)
+        shutil.move(p, str(dest))
+        log.setdefault("trashed", {})[str(dest)] = p
+        done.append(p)
+    if rest:
+        save_json(SETTINGS, log)
     set_rating(done, 0)
+    media_changed(done)
     return len(done)
+
+
+def storage_roots():
+    """Top-level places that photos live in, per system."""
+    roots = []
+    if ANDROID:
+        roots += ["/storage/emulated/0"] + [str(p) for p in Path("/storage").glob("*-*")]
+    if CHROMEOS:
+        roots += ["/mnt/chromeos/MyFiles"] + [str(p) for p in Path("/mnt/chromeos/removable").glob("*")]
+    if MAC:
+        roots += [str(p) for p in Path("/Volumes").glob("*")]
+    return roots
+
+
+def trash_dir_for(path):
+    real = os.path.realpath(path)
+    for r in sorted(storage_roots(), key=len, reverse=True):
+        if real.startswith(os.path.realpath(r) + "/"):
+            return Path(r) / "Photos Trash"
+    return HOME / (".Trash" if MAC else ".local/share/Trash/files")
+
+
+def media_changed(paths):
+    """Tell Android's gallery apps that files changed (needs the Termux:API app)."""
+    if ANDROID and shutil.which("termux-media-scan") and paths:
+        try:
+            subprocess.Popen(["termux-media-scan"] + [str(p) for p in paths],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
 
 
 def date_taken(path):
@@ -462,6 +500,85 @@ def resize_batch(paths, long_side, fmt, quality, folder):
 
 
 # --------------------------------------------------------------------------
+# Dates taken (cached) and colour adjustments
+# --------------------------------------------------------------------------
+
+def dates_for(paths):
+    """{path: 'YYYY-MM-DD'} using EXIF date taken, else file date. Cached."""
+    out, todo = {}, []
+    with _RLOCK:
+        db = rdb()
+        db.execute("CREATE TABLE IF NOT EXISTS dates (path TEXT PRIMARY KEY, v TEXT, d TEXT)")
+        for p in paths:
+            try:
+                v = version(p)
+            except OSError:
+                continue
+            r = db.execute("SELECT d FROM dates WHERE path=? AND v=?", (p, v)).fetchone()
+            if r:
+                out[p] = r[0]
+            else:
+                todo.append((p, v))
+    if todo:
+        with ThreadPoolExecutor(8) as ex:
+            got = list(ex.map(lambda pv: (pv[0], pv[1], date_taken(pv[0])), todo))
+        with _RLOCK:
+            rdb().executemany("INSERT OR REPLACE INTO dates VALUES (?,?,?)", got)
+            rdb().commit()
+        out.update({p: d for p, _, d in got})
+    return out
+
+
+def adjust(path, brightness=1.0, contrast=1.0, saturation=1.0, warmth=0.0, auto=False):
+    with EDIT_LOCK:
+        img, fmt, exif, icc = load_for_edit(path)
+        mode = img.mode
+        work = img.convert("RGB")
+        if auto:
+            try:
+                work = ImageOps.autocontrast(work, cutoff=0.5, preserve_tone=True)
+            except TypeError:  # older Pillow
+                work = ImageOps.autocontrast(work, cutoff=0.5)
+        if brightness != 1:
+            work = ImageEnhance.Brightness(work).enhance(brightness)
+        if contrast != 1:
+            work = ImageEnhance.Contrast(work).enhance(contrast)
+        if saturation != 1:
+            work = ImageEnhance.Color(work).enhance(saturation)
+        if warmth:
+            r, g, b = work.split()
+            k = 1 + warmth * 0.15
+            r = r.point(lambda v: min(255, int(v * k)))
+            b = b.point(lambda v: min(255, int(v / k)))
+            work = Image.merge("RGB", (r, g, b))
+        if mode in ("L", "LA"):
+            work = work.convert("L")
+        backup_before_edit(path)
+        save_edit(work, path, fmt, exif, icc)
+
+
+_WARM = {"gen": 0}
+
+
+def warm_thumbnails(paths, size=450):
+    """Make thumbnails in the background so scrolling a big folder is instant."""
+    _WARM["gen"] += 1
+    gen = _WARM["gen"]
+
+    def work():
+        def one(p):
+            if _WARM["gen"] != gen:
+                return
+            try:
+                thumbnail(p, size)
+            except Exception:
+                pass
+        with ThreadPoolExecutor(max(2, (os.cpu_count() or 2) - 1)) as ex:
+            list(ex.map(one, paths))
+    threading.Thread(target=work, daemon=True).start()
+
+
+# --------------------------------------------------------------------------
 # Folder listing
 # --------------------------------------------------------------------------
 
@@ -477,7 +594,7 @@ def is_image(name):
     return not name.startswith(".") and os.path.splitext(name)[1].lower() in VISUAL_EXT | RAW_EXT
 
 
-def list_folder(path, recursive):
+def list_folder(path, recursive, dirs_only=False):
     path = str(Path(path).expanduser().resolve())
     dirs, images, truncated = [], [], False
     with os.scandir(path) as it:
@@ -488,11 +605,11 @@ def list_folder(path, recursive):
                 if e.is_dir(follow_symlinks=False):
                     if not e.name.lower().endswith(SKIP_DIR_SUFFIXES):
                         dirs.append({"name": e.name, "path": e.path})
-                elif not recursive and e.is_file() and is_image(e.name):
+                elif not recursive and not dirs_only and e.is_file() and is_image(e.name):
                     images.append(image_entry(e.path, path))
             except OSError:
                 pass
-    if recursive:
+    if recursive and not dirs_only:
         for p in dd.find_images([path], []):
             try:
                 images.append(image_entry(str(p), path))
@@ -511,10 +628,31 @@ def list_folder(path, recursive):
 
 
 def places():
-    out = [{"name": "Home", "path": str(HOME)}]
-    for n in ("Pictures", "Desktop", "Downloads"):
-        if (HOME / n).is_dir():
-            out.append({"name": n, "path": str(HOME / n)})
+    out = []
+    add = lambda name, p, drive=False: Path(p).is_dir() and out.append(
+        {"name": name, "path": str(p), "drive": drive})
+    if ANDROID:
+        sd = Path("/storage/emulated/0")
+        add("Camera", sd / "DCIM/Camera")
+        add("DCIM", sd / "DCIM")
+        add("Pictures", sd / "Pictures")
+        add("Screenshots", sd / "DCIM/Screenshots")
+        add("Download", sd / "Download")
+        add("Phone storage", sd, True)
+        for p in Path("/storage").glob("*-*"):
+            add("SD card " + p.name, p, True)
+    if CHROMEOS:
+        mf = Path("/mnt/chromeos/MyFiles")
+        add("My files", mf)
+        add("Downloads", mf / "Downloads")
+        add("Camera", mf / "Camera")
+        add("Google Drive", "/mnt/chromeos/GoogleDrive/MyDrive", True)
+        for p in Path("/mnt/chromeos/removable").glob("*"):
+            add(p.name, p, True)
+    if not ANDROID:
+        add("Home", HOME)
+        for n in ("Pictures", "Desktop", "Downloads"):
+            add(n, HOME / n)
     vol = Path("/Volumes")
     if vol.is_dir():
         for v in sorted(vol.iterdir()):
@@ -592,7 +730,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def authorized(self, q):
         host = (self.headers.get("Host") or "").split(":")[0]
-        if host not in ("127.0.0.1", "localhost"):
+        if host not in ("127.0.0.1", "localhost", "penguin.linux.test"):
             return False
         tok = self.headers.get("X-Token") or q.get("t", [""])[0]
         return secrets.compare_digest(tok, TOKEN)
@@ -609,8 +747,11 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/places":
                 return self.send(200, places())
             if u.path == "/api/list":
+                if arg("d") == "1":
+                    return self.send(200, list_folder(arg("p"), False, True))
                 res = list_folder(arg("p"), arg("r") == "1")
                 remember_folder(res["path"])
+                warm_thumbnails([i["p"] for i in res["images"][:5000] if not i["raw"]])
                 return self.send(200, res)
             if u.path == "/api/thumb":
                 return self.send(200, thumbnail(arg("p"), int(arg("s", "400"))), "image/jpeg", True)
@@ -649,6 +790,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"v": version(paths[0]),
                                        "versions": {p: version(p) for p in paths if os.path.exists(p)},
                                        "errors": errs})
+            if u.path == "/api/dates":
+                return self.send(200, dates_for(b["paths"]))
+            if u.path == "/api/adjust":
+                adjust(b["p"], float(b.get("brightness", 1)), float(b.get("contrast", 1)),
+                       float(b.get("saturation", 1)), float(b.get("warmth", 0)), bool(b.get("auto")))
+                media_changed([b["p"]])
+                return self.send(200, {"v": version(b["p"])})
             if u.path == "/api/rate":
                 set_rating(b["paths"], int(b["rating"]))
                 return self.send(200, {})
@@ -658,7 +806,9 @@ class Handler(BaseHTTPRequestHandler):
                 if b.get("dry"):
                     plan = rename_plan(b["paths"], b["pattern"], int(b.get("start", 1)), 6)
                     return self.send(200, {"names": [Path(x).name for _, x in plan]})
-                return self.send(200, {"paths": rename(b["paths"], b["pattern"], int(b.get("start", 1)))})
+                new = rename(b["paths"], b["pattern"], int(b.get("start", 1)))
+                media_changed(b["paths"] + new)
+                return self.send(200, {"paths": new})
             if u.path == "/api/move-to":
                 return self.send(200, {"done": move_or_copy(b["paths"], b["dest"], bool(b.get("copy")))})
             if u.path == "/api/resize":
@@ -679,7 +829,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(400, {"error": "Nothing to undo for this photo."})
                 return self.send(200, {"v": version(b["p"])})
             if u.path == "/api/choose-folder":
-                return self.send(200, {"path": choose_folder()})
+                if not MAC:
+                    return self.send(200, {"path": None, "native": False})
+                return self.send(200, {"path": choose_folder(), "native": True})
+            if u.path == "/api/mkdir":
+                Path(b["p"]).mkdir(parents=True, exist_ok=False)
+                return self.send(200, {"p": b["p"]})
             if u.path == "/api/reveal":
                 if MAC:
                     subprocess.run(["open", "-R", b["p"]])
@@ -706,14 +861,19 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     start = sys.argv[1] if len(sys.argv) > 1 else ""
-    srv = ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("PORT", 0))), Handler)
-    url = f"http://127.0.0.1:{srv.server_address[1]}/#t={TOKEN}"
+    # On a Chromebook the app runs in the Linux container; Chrome reaches it via localhost.
+    bind = "0.0.0.0" if CHROMEOS else "127.0.0.1"
+    srv = ThreadingHTTPServer((bind, int(os.environ.get("PORT", 8642 if (ANDROID or CHROMEOS) else 0))), Handler)
+    url = f"http://localhost:{srv.server_address[1]}/#t={TOKEN}"
     if start:
         url += "&p=" + urllib.parse.quote(str(Path(start).expanduser().resolve()))
     print(f"Photo app running at:\n  {url}\n\nLeave this window open while you use it. "
           "Close it (or press Ctrl+C) to quit.")
     if not os.environ.get("NO_BROWSER"):
-        webbrowser.open(url)
+        if ANDROID and shutil.which("termux-open-url"):
+            subprocess.run(["termux-open-url", url])
+        else:
+            webbrowser.open(url)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

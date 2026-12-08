@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Photos</title>
 <style>
 :root{--bg:#1c1c1e;--side:#151517;--panel:#2c2c2e;--line:#3a3a3c;--txt:#f2f2f7;--dim:#9a9aa0;--acc:#0a84ff;--ok:#30d158;--bad:#ff453a;--star:#ffd60a;--size:220px}
@@ -29,11 +30,15 @@ input[type=text],input[type=number],select{background:var(--panel);border:1px so
 #selbar{background:#1f2a3a;display:none}
 #selbar b{margin-right:4px}
 .sep{width:1px;height:20px;background:var(--line)}
-#grid{flex:1;overflow:auto;padding:12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--size),1fr));gap:10px;align-content:start;user-select:none}
+#grid{flex:1;overflow:auto;position:relative;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#gin{position:relative;width:100%}
+.grow{position:absolute;left:12px;right:12px;display:grid;gap:10px}
+.ghdr{position:absolute;left:16px;right:12px;display:flex;align-items:flex-end;font-weight:700;font-size:15px;padding-bottom:6px}
+.ghdr small{color:var(--dim);font-weight:400;margin-left:8px;font-size:12px}
 .tile{border-radius:8px;padding:6px;position:relative;outline:none}
 .tile .ph{aspect-ratio:1;display:flex;align-items:center;justify-content:center;background:#111;border-radius:6px;overflow:hidden}
 .tile img{max-width:100%;max-height:100%;object-fit:contain}
-.tile .nm{margin-top:5px;font-size:11px;color:var(--dim);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .nm{margin-top:5px;height:14px;line-height:14px;font-size:11px;color:var(--dim);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tile.sel{background:#2f3a4d}.tile.sel .nm{color:var(--txt)}
 .tile.focus{box-shadow:inset 0 0 0 2px var(--acc)}
 .tile.rej .ph{opacity:.35}
@@ -41,7 +46,7 @@ input[type=text],input[type=number],select{background:var(--panel);border:1px so
 .tile .rejx{position:absolute;right:12px;top:10px;color:var(--bad);font-weight:700;text-shadow:0 1px 2px #000}
 .tile.dir .ph{background:none;font-size:calc(var(--size) * .4)}
 .raw{color:var(--dim);font-size:12px}
-#empty{color:var(--dim);padding:40px;text-align:center;grid-column:1/-1}
+#empty{color:var(--dim);padding:40px;text-align:center}
 #dupes{flex:1;overflow:auto;padding:16px;display:none}
 .group{background:var(--panel);border-radius:10px;padding:10px;margin:0 0 12px;display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
 .group.off{opacity:.4}
@@ -103,9 +108,39 @@ kbd{background:#333;border-radius:3px;padding:0 4px}
 #mbox .preview{font-size:12px;color:var(--dim);margin-top:8px;max-height:120px;overflow:auto}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#333;padding:8px 16px;border-radius:8px;display:none;z-index:40;max-width:80%}
 #keys{columns:2;font-size:12px;line-height:1.9}
+#menu{display:none}
+#scrim{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:19}
+#adjbar{display:none;gap:10px;align-items:center;flex-wrap:wrap}
+#adjbar label{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--dim)}
+#adjbar input[type=range]{width:110px}
+#vrate{display:inline-flex;gap:2px;margin-right:10px;vertical-align:middle}
+#vrate span{cursor:pointer;font-size:16px;color:#555}#vrate span.on{color:var(--star)}
+#vrate b{cursor:pointer;color:#555;margin-left:6px}#vrate b.on{color:var(--bad)}
+.chooser{max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:6px;margin-top:8px}
+.chooser button{display:block;width:100%;text-align:left;border:0;border-radius:0;border-bottom:1px solid var(--line);background:none}
+@media (max-width: 820px), (pointer: coarse) and (max-width: 1100px) {
+  #side{position:fixed;left:0;top:0;bottom:0;z-index:20;transform:translateX(-100%);transition:transform .2s;width:260px;box-shadow:0 0 30px #000}
+  body.drawer #side{transform:none}
+  body.drawer #scrim{display:block}
+  #menu{display:inline-block}
+  .bar{padding:6px 8px;gap:6px}
+  #filter{width:110px}
+  #crumbs{flex-basis:100%;order:-1;font-size:12px}
+  #selbar{flex-wrap:nowrap;overflow-x:auto}
+  .help .keys{display:none}
+  #vrate span{font-size:30px;padding:0 4px}#vrate b{font-size:24px;margin-left:14px}
+  .arrow{display:none}
+  #vinfo{position:absolute;left:0;right:0;bottom:0;width:auto;max-height:55%;z-index:5;border-left:0;border-top:1px solid #333}
+  #vbody{position:relative}
+  #film{height:62px}#film img{height:50px;width:50px}
+  #vtop button{padding:5px 7px}
+  .grow{left:6px;right:6px;gap:6px}
+  .tile{padding:3px}
+}
 </style>
 </head>
 <body>
+<div id="scrim"></div>
 <div id="app">
   <aside id="side">
     <button id="open" class="primary">Open folder…</button>
@@ -118,6 +153,7 @@ kbd{background:#333;border-radius:3px;padding:0 4px}
   </aside>
   <main id="main">
     <div class="bar" id="bar">
+      <button id="menu" title="Places">☰</button>
       <button id="up" title="Up one folder">↑</button>
       <div id="crumbs"></div>
       <input id="filter" type="text" placeholder="Search names…">
@@ -126,7 +162,8 @@ kbd{background:#333;border-radius:3px;padding:0 4px}
         <option value="3">★★★ and up</option><option value="4">★★★★ and up</option><option value="5">★★★★★</option>
         <option value="0">Not rated</option><option value="-1">Rejected ✕</option><option value="nr">Hide rejected</option>
       </select>
-      <select id="sort"><option value="name">Name</option><option value="new">Newest first</option><option value="old">Oldest first</option><option value="big">Largest first</option><option value="rating">Best rated</option></select>
+      <select id="sort"><option value="name">Name</option><option value="new">Newest first</option><option value="old">Oldest first</option><option value="big">Largest first</option><option value="rating">Best rated</option><option value="taken">Date taken (newest)</option><option value="takenold">Date taken (oldest)</option></select>
+      <select id="group" title="Group photos by date taken"><option value="">No groups</option><option value="day">By day</option><option value="month">By month</option><option value="year">By year</option></select>
       <label title="Show photos inside sub-folders too"><input type="checkbox" id="rec"> Sub-folders</label>
       <label>Size <input type="range" id="size" min="100" max="700" value="220"></label>
       <span id="count"></span>
@@ -139,6 +176,7 @@ kbd{background:#333;border-radius:3px;padding:0 4px}
       <span class="sep"></span>
       <button data-act="rl" title="Rotate left">⟲</button><button data-act="rr" title="Rotate right">⟳</button><button data-act="fh" title="Flip horizontally">⇋</button>
       <span class="sep"></span>
+      <button data-act="auto" title="Automatically fix brightness and contrast">✨ Auto-enhance</button>
       <button data-act="rename">Rename…</button>
       <button data-act="resize">Resize / Convert…</button>
       <button data-act="move">Move to…</button>
@@ -148,7 +186,7 @@ kbd{background:#333;border-radius:3px;padding:0 4px}
       <span style="flex:1"></span>
       <button data-act="none">Deselect</button>
     </div>
-    <div id="grid"></div>
+    <div id="grid"><div id="gin"></div></div>
     <div id="dupes">
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px">
         <b id="dupfolder"></b>
@@ -172,11 +210,22 @@ kbd{background:#333;border-radius:3px;padding:0 4px}
       <button id="rr" title="Rotate right (R)">⟳</button>
       <button id="fh" title="Flip horizontally (H)">⇋</button>
       <button id="cropbtn" title="Crop (C)">⬚ Crop</button>
+      <button id="adjbtn" title="Brightness, contrast, color (A)">◐ Adjust</button>
       <button id="undo" title="Undo last change (⌘Z)">↶ Undo</button>
       <button id="infobtn" title="Info (I)">ⓘ Info</button>
       <button id="slide" title="Slideshow (S)">▶︎</button>
       <button id="fs" title="Full screen (F)">⛶</button>
       <button id="vtrash" class="danger" title="Move to Trash (⌫)">🗑</button>
+    </span>
+    <span id="adjbar">
+      <label>☀︎ Brightness <input type="range" id="ab" min="40" max="180" value="100"></label>
+      <label>◑ Contrast <input type="range" id="ac" min="40" max="180" value="100"></label>
+      <label>🎨 Color <input type="range" id="as" min="0" max="200" value="100"></label>
+      <label>🌡 Warmth <input type="range" id="aw" min="-100" max="100" value="0"></label>
+      <button id="aauto" title="Fix it automatically">✨ Auto</button>
+      <button id="areset">Reset</button>
+      <button id="acancel">Cancel</button>
+      <button id="asave" class="primary">Save</button>
     </span>
     <span id="cropbar">
       <button class="r on" data-r="0">Free</button><button class="r" data-r="1">Square</button>
@@ -200,8 +249,9 @@ kbd{background:#333;border-radius:3px;padding:0 4px}
     <div id="vinfo"></div>
   </div>
   <div id="film"></div>
-  <div class="help"><kbd>←</kbd><kbd>→</kbd> next · <kbd>1</kbd>–<kbd>5</kbd> stars · <kbd>X</kbd> reject · <kbd>0</kbd> clear · pinch / <kbd>⌘</kbd>+scroll / double-click to zoom, drag to move · <kbd>R</kbd><kbd>L</kbd> rotate · <kbd>C</kbd> crop · <kbd>⌘Z</kbd> undo · <kbd>⌫</kbd> Trash · <kbd>Esc</kbd> close</div>
+  <div class="help"><span id="vrate"></span><span class="keys"><kbd>←</kbd><kbd>→</kbd> next · <kbd>1</kbd>–<kbd>5</kbd> stars · <kbd>X</kbd> reject · <kbd>0</kbd> clear · pinch / <kbd>⌘</kbd>+scroll / double-click to zoom, drag to move · <kbd>R</kbd><kbd>L</kbd> rotate · <kbd>C</kbd> crop · <kbd>⌘Z</kbd> undo · <kbd>⌫</kbd> Trash · <kbd>Esc</kbd> close</span></div>
 </div>
+<svg width="0" height="0" style="position:absolute"><filter id="warm" color-interpolation-filters="sRGB"><feColorMatrix id="warmm" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter></svg>
 
 <div id="compare" class="overlay">
   <div class="vtop">
@@ -222,7 +272,8 @@ const hp = new URLSearchParams(location.hash.slice(1));
 const T = hp.get('t');
 const enc = encodeURIComponent;
 const S = {path: hp.get('p') || '', images: [], shown: [], dirs: [], sel: new Set(), focus: -1, anchor: -1,
-           size: +localStorage.size || 220, sec: 'browse', list: [], vi: 0, rot: 0, rotTimer: null};
+           size: +localStorage.size || (innerWidth < 600 ? 110 : 220), sec: 'browse', list: [], vi: 0, rot: 0, rotTimer: null,
+           dates: {}, rows: [], rowOf: [], cols: 1, selMode: false, touch: false};
 
 async function api(url, body) {
   const r = await fetch(url + (url.includes('?') ? '&' : '?') + 't=' + T, body === undefined ? {} :
@@ -261,12 +312,36 @@ async function loadPlaces() {
   if (!S.path && d.places.length) go((d.places.find(p => p.name === 'Pictures') || d.places[0]).path);
 }
 document.addEventListener('click', e => { const g = e.target.closest('[data-go]'); if (g) go(g.dataset.go); });
-$('#open').onclick = async () => { const p = await pickFolder(); if (p) go(p); };
-async function pickFolder() {
+$('#open').onclick = async () => { const p = await pickFolder('Open a folder'); if (p) go(p); };
+$('#menu').onclick = () => document.body.classList.toggle('drawer');
+$('#scrim').onclick = () => document.body.classList.remove('drawer');
+document.addEventListener('click', e => { if (e.target.closest('#side [data-go]')) document.body.classList.remove('drawer'); });
+async function pickFolder(title = 'Choose a folder') {
   const r = await api('/api/choose-folder', {});
-  if (r.path) return r.path;
-  if (!navigator.platform.startsWith('Mac')) return prompt('Folder path:', S.path);
-  return null;
+  if (r.native) return r.path;
+  return new Promise(resolve => {
+    let here = S.path, done = false;
+    const finish = v => { if (!done) { done = true; resolve(v); } };
+    const draw = async () => {
+      let d; try { d = await api(`/api/list?d=1&p=${enc(here)}`); } catch (e) { return toast(e.message); }
+      here = d.path;
+      $('#chpath').textContent = here;
+      $('#chlist').innerHTML = (d.parent ? `<button data-ch="${esc(d.parent)}">⬆︎ ..</button>` : '') +
+        d.dirs.map(x => `<button data-ch="${esc(x.path)}">📁 ${esc(x.name)}</button>`).join('');
+    };
+    const pl = $('#places').innerHTML.replace(/data-go=/g, 'data-ch=');
+    modal(`<h2>${esc(title)}</h2><div class="row" id="chplaces" style="flex-wrap:wrap">${pl.replace(/class="nav"/g, 'class="nav" style="width:auto;display:inline-block"')}</div>
+      <div style="margin-top:8px;font-weight:600;word-break:break-all" id="chpath"></div>
+      <div class="chooser" id="chlist"></div>
+      <div class="row" style="margin-top:8px"><input type="text" id="chnew" placeholder="New folder name" style="flex:1"><button id="chmk">Create</button></div>`,
+      () => finish(here), 'Choose this folder');
+    $('#mcancel').addEventListener('click', () => finish(null));
+    const nav = e => { const b = e.target.closest('[data-ch]'); if (b) { here = b.dataset.ch; draw(); } };
+    $('#chlist').onclick = nav; $('#chplaces').onclick = nav;
+    $('#chmk').onclick = async () => { const n = $('#chnew').value.trim(); if (!n) return;
+      try { await api('/api/mkdir', {p: here.replace(/\/$/, '') + '/' + n}); here = here.replace(/\/$/, '') + '/' + n; $('#chnew').value = ''; draw(); } catch (e) { toast(e.message); } };
+    draw();
+  });
 }
 $$('[data-sec]').forEach(b => b.onclick = () => section(b.dataset.sec));
 function section(s) {
@@ -284,6 +359,7 @@ async function go(path, keepScroll) {
   try { d = await api(`/api/list?p=${enc(path)}&r=${$('#rec').checked ? 1 : 0}`); }
   catch (e) { return toast(e.message); }
   const same = d.path === S.path, scroll = $('#grid').scrollTop;
+  if (!same) $('#grid').scrollTop = 0;
   if (!same) { S.sel.clear(); S.focus = -1; }
   S.path = d.path; S.images = d.images; S.dirs = d.dirs; S.parent = d.parent;
   history.replaceState(null, '', `#t=${T}&p=${enc(S.path)}`);
@@ -303,35 +379,123 @@ $('#rec').onchange = () => go(S.path);
 $('#filter').oninput = render;
 $('#rfilter').onchange = render;
 $('#sort').onchange = render;
+$('#group').onchange = () => { localStorage.group = $('#group').value; render(); };
+$('#group').value = localStorage.group || '';
 $('#size').value = S.size;
 document.documentElement.style.setProperty('--size', S.size + 'px');
 $('#size').oninput = e => {
   const before = thumbSize();
   S.size = +e.target.value; localStorage.size = S.size;
   document.documentElement.style.setProperty('--size', S.size + 'px');
-  if (thumbSize() !== before) render();
+  render();
 };
 
-function render() {
-  const f = $('#filter').value.toLowerCase(), rf = $('#rfilter').value, sort = $('#sort').value;
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const localDate = m => { const d = new Date(m * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const dateOf = im => S.dates[im.p] || localDate(im.m);
+function groupTitle(d, g) {
+  const [y, m, day] = d.split('-');
+  if (g === 'year') return y;
+  if (g === 'month') return `${MONTHS[+m - 1]} ${y}`;
+  return new Date(+y, +m - 1, +day).toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
+}
+let datesBusy = false;
+async function loadDates() {            // date taken, fetched in chunks so the grid updates as it goes
+  if (datesBusy) return; datesBusy = true;
+  try {
+    while (true) {
+      const need = S.images.filter(i => !(i.p in S.dates)).slice(0, 400).map(i => i.p);
+      if (!need.length) break;
+      const got = await api('/api/dates', {paths: need});
+      const byP = new Map(S.images.map(i => [i.p, i]));
+      need.forEach(p => S.dates[p] = got[p] || localDate(byP.get(p)?.m || 0));
+      render(true);
+    }
+  } catch (e) {} finally { datesBusy = false; }
+}
+function render(keep) {
+  const f = $('#filter').value.toLowerCase(), rf = $('#rfilter').value, sort = $('#sort').value, grp = $('#group').value;
   const selPaths = new Set([...S.sel].map(i => S.shown[i]?.p));
   const focusPath = S.shown[S.focus]?.p;
   const L = S.images.filter(i => (!f || i.n.toLowerCase().includes(f)) &&
     (rf === 'all' || (rf === 'nr' ? i.r !== -1 : rf === '0' ? !i.r : rf === '-1' ? i.r === -1 : i.r >= +rf)));
   const byName = (a, b) => a.n.localeCompare(b.n, undefined, {numeric: true});
+  const byTaken = (a, b) => dateOf(b).localeCompare(dateOf(a)) || b.m - a.m;
+  let order = sort;
+  if (grp && !['taken', 'takenold'].includes(sort)) order = 'taken';
   L.sort({name: byName, new: (a, b) => b.m - a.m, old: (a, b) => a.m - b.m, big: (a, b) => b.s - a.s,
-          rating: (a, b) => (b.r - a.r) || byName(a, b)}[sort]);
+          rating: (a, b) => (b.r - a.r) || byName(a, b), taken: byTaken, takenold: (a, b) => byTaken(b, a)}[order]);
+  if ((grp || order.startsWith('taken')) && S.images.some(i => !(i.p in S.dates))) loadDates();
   S.shown = L;
   S.sel = new Set(L.map((im, i) => selPaths.has(im.p) ? i : -1).filter(i => i >= 0));
   S.focus = focusPath ? L.findIndex(x => x.p === focusPath) : -1;
-  const ts = thumbSize();
-  const dirs = $('#rec').checked || f || rf !== 'all' ? [] : S.dirs;
-  $('#grid').innerHTML =
-    dirs.map(d => `<div class="tile dir" data-go="${esc(d.path)}"><div class="ph">📁</div><div class="nm">${esc(d.name)}</div></div>`).join('') +
-    L.map((im, i) => `<div class="${tileClass(im, i)}" data-i="${i}"><div class="ph"><img loading="lazy" src="${thumbURL(im, ts)}" onerror="this.outerHTML='<span class=raw>No preview</span>'"></div><span class="stars">${starStr(im.r)}</span>${im.r === -1 ? '<span class="rejx">✕</span>' : ''}<div class="nm" title="${esc(im.n)}">${esc(im.n)}</div></div>`).join('') +
-    (L.length || dirs.length ? '' : '<div id="empty">No photos here' + (rf !== 'all' || f ? ' that match the filter.' : '.') + '</div>');
+  S.dirsShown = $('#rec').checked || f || rf !== 'all' ? [] : S.dirs;
+  // sections → rows
+  const sections = [];
+  if (S.dirsShown.length) sections.push({title: null, items: S.dirsShown.map(d => ({dir: d}))});
+  if (grp) {
+    const cut = {day: 10, month: 7, year: 4}[grp];
+    let cur = null;
+    L.forEach((im, i) => { const k = dateOf(im).slice(0, cut); if (!cur || cur.k !== k) sections.push(cur = {k, title: groupTitle(k + (cut === 4 ? '-01-01' : cut === 7 ? '-01' : ''), grp), items: []}); cur.items.push({i}); });
+  } else sections.push({title: null, items: L.map((_, i) => ({i}))});
+  S.sections = sections;
+  layout(keep);
   $('#count').textContent = `${L.length.toLocaleString()} photo${L.length === 1 ? '' : 's'}`;
   updateSelbar();
+}
+function layout(keep) {
+  const g = $('#grid'), narrow = innerWidth <= 820, pad = narrow ? 12 : 24, gap = narrow ? 6 : 10;
+  const W = Math.max(100, g.clientWidth - pad);
+  const cols = S.cols = Math.max(1, Math.floor((W + gap) / (S.size + gap)));
+  const tileW = (W - gap * (cols - 1)) / cols, rowH = tileW + (narrow ? 20 : 26);
+  const rows = [], rowOf = [];
+  let y = 8;
+  for (const sec of S.sections) {
+    if (sec.title) { rows.push({hdr: sec.title, n: sec.items.length, top: y, h: 44}); y += 44; }
+    for (let k = 0; k < sec.items.length; k += cols) {
+      const items = sec.items.slice(k, k + cols);
+      items.forEach(it => { if (it.i !== undefined) rowOf[it.i] = rows.length; });
+      rows.push({items, top: y, h: rowH}); y += rowH + gap;
+    }
+  }
+  S.rows = rows; S.rowOf = rowOf;
+  $('#gin').style.height = (y + 12) + 'px';
+  S.lastRange = null;
+  drawRows(true);
+}
+function drawRows(force) {
+  const g = $('#grid'), st = g.scrollTop, vh = g.clientHeight, buf = vh;
+  const R = S.rows;
+  let a = 0, lo = 0, hi = R.length - 1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (R[m].top + R[m].h < st - buf) lo = m + 1; else hi = m - 1; }
+  a = lo;
+  let b = a; while (b < R.length && R[b].top < st + vh + buf) b++;
+  if (!force && S.lastRange && S.lastRange[0] === a && S.lastRange[1] === b) return;
+  S.lastRange = [a, b];
+  const ts = thumbSize();
+  let h = '';
+  for (let r = a; r < b; r++) {
+    const row = R[r];
+    if (row.hdr) { h += `<div class="ghdr" style="top:${row.top}px;height:${row.h}px">${esc(row.hdr)}<small>${row.n.toLocaleString()}</small></div>`; continue; }
+    h += `<div class="grow" style="top:${row.top}px;grid-template-columns:repeat(${S.cols},1fr)">`;
+    for (const it of row.items) {
+      if (it.dir) { h += `<div class="tile dir" data-go="${esc(it.dir.path)}"><div class="ph">📁</div><div class="nm">${esc(it.dir.name)}</div></div>`; continue; }
+      const im = S.shown[it.i];
+      h += `<div class="${tileClass(im, it.i)}" data-i="${it.i}"><div class="ph"><img loading="lazy" decoding="async" src="${thumbURL(im, ts)}" onerror="this.outerHTML='<span class=raw>No preview</span>'"></div><span class="stars">${starStr(im.r)}</span>${im.r === -1 ? '<span class="rejx">✕</span>' : ''}<div class="nm" title="${esc(im.n)}">${esc(im.n)}</div></div>`;
+    }
+    h += '</div>';
+  }
+  if (!R.length) h = `<div id="empty">No photos here${$('#rfilter').value !== 'all' || $('#filter').value ? ' that match the filter.' : '.'}</div>`;
+  $('#gin').innerHTML = h;
+}
+$('#grid').addEventListener('scroll', () => drawRows(), {passive: true});
+new ResizeObserver(() => { if (S.sections) layout(true); }).observe($('#grid'));
+function scrollToIndex(i) {
+  const r = S.rows[S.rowOf[i]]; if (!r) return;
+  const g = $('#grid');
+  if (r.top < g.scrollTop) g.scrollTop = r.top - 8;
+  else if (r.top + r.h > g.scrollTop + g.clientHeight) g.scrollTop = r.top + r.h - g.clientHeight + 8;
+  drawRows();
 }
 function tileClass(im, i) { return 'tile' + (S.sel.has(i) ? ' sel' : '') + (i === S.focus ? ' focus' : '') + (im.r === -1 ? ' rej' : ''); }
 function tileEl(i) { return $(`#grid .tile[data-i="${i}"]`); }
@@ -343,7 +507,7 @@ function updateTile(i) {
   if (im.r === -1 && !x) t.querySelector('.stars').insertAdjacentHTML('afterend', '<span class="rejx">✕</span>');
   if (im.r !== -1 && x) x.remove();
 }
-function refreshSelClasses() { $$('#grid .tile[data-i]').forEach(t => t.className = tileClass(S.shown[+t.dataset.i], +t.dataset.i)); updateSelbar(); }
+function refreshSelClasses() { $$('#grid .tile[data-i]').forEach(t => t.className = tileClass(S.shown[+t.dataset.i], +t.dataset.i)); if (!S.sel.size) S.selMode = false; updateSelbar(); }
 function updateSelbar() {
   const n = S.sel.size;
   $('#selbar').style.display = n && S.sec === 'browse' ? 'flex' : 'none';
@@ -363,20 +527,36 @@ function setFocus(i, mode) {          // mode: 'single' | 'toggle' | 'range' | '
   } else { S.sel = new Set([i]); S.anchor = i; }
   S.focus = i;
   refreshSelClasses();
-  tileEl(i)?.scrollIntoView({block: 'nearest'});
+  scrollToIndex(i);
 }
+// touch: tap opens, long-press starts selecting (then taps add/remove)
+let lp = null;
+$('#grid').addEventListener('pointerdown', e => {
+  S.touch = e.pointerType === 'touch';
+  const t = e.target.closest('.tile[data-i]'); if (!t || !S.touch) return;
+  lp = {i: +t.dataset.i, x: e.clientX, y: e.clientY, fired: false,
+        timer: setTimeout(() => { lp.fired = true; S.selMode = true; setFocus(lp.i, 'toggle'); navigator.vibrate?.(20); }, 450)};
+});
+$('#grid').addEventListener('pointermove', e => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) { clearTimeout(lp.timer); lp = null; } });
+$('#grid').addEventListener('pointerup', () => { if (lp) clearTimeout(lp.timer); });
+$('#grid').addEventListener('contextmenu', e => { if (S.touch) e.preventDefault(); });
 $('#grid').addEventListener('click', e => {
   const t = e.target.closest('.tile[data-i]');
+  if (S.touch && t) {
+    const i = +t.dataset.i, fired = lp?.fired; lp = null;
+    if (fired) return;
+    if (S.selMode) setFocus(i, 'toggle'); else openViewer(S.shown, i);
+    return;
+  }
   if (!t) { if (e.target.id === 'grid') { S.sel.clear(); refreshSelClasses(); } return; }
   setFocus(+t.dataset.i, e.metaKey || e.ctrlKey ? 'toggle' : e.shiftKey ? 'range' : 'single');
 });
-$('#grid').addEventListener('dblclick', e => { const t = e.target.closest('.tile[data-i]'); if (t) openViewer(S.shown, +t.dataset.i); });
-function columns() {
-  const tiles = $$('#grid .tile');
-  if (!tiles.length) return 1;
-  const top = tiles[0].offsetTop; let c = 0;
-  for (const t of tiles) { if (t.offsetTop !== top) break; c++; }
-  return c || 1;
+$('#grid').addEventListener('dblclick', e => { if (S.touch) return; const t = e.target.closest('.tile[data-i]'); if (t) openViewer(S.shown, +t.dataset.i); });
+function vertical(f, dir) {               // same column in the next/previous row of photos
+  let r = S.rowOf[f], pos = S.rows[r].items.findIndex(it => it.i === f);
+  do { r += dir; } while (S.rows[r] && (S.rows[r].hdr || S.rows[r].items[0].dir));
+  const row = S.rows[r]; if (!row) return f;
+  return row.items[Math.min(pos, row.items.length - 1)].i;
 }
 
 /* ---------- rating & trash ---------- */
@@ -416,10 +596,16 @@ $('#selbar').addEventListener('click', async e => {
     catch (err) { toast(err.message); }
     reload();
   }
+  else if (act === 'auto') {
+    if (!confirm(`Auto-enhance ${ims.length} photo(s)? Each one can be undone in the viewer with ↶ Undo.`)) return;
+    let n = 0;
+    for (const im of ims) { toast(`Enhancing ${++n} of ${ims.length}…`, 600000); try { await api('/api/adjust', {p: im.p, auto: true}); } catch (err) {} }
+    toast('Done ✓'); reload();
+  }
   else if (act === 'rename') renameDialog(ims);
   else if (act === 'resize') resizeDialog(ims);
   else if (act === 'move' || act === 'copy') {
-    const dest = await pickFolder(); if (!dest) return;
+    const dest = await pickFolder(act === 'copy' ? 'Copy to which folder?' : 'Move to which folder?'); if (!dest) return;
     try { const r = await api('/api/move-to', {paths: ims.map(i => i.p), dest, copy: act === 'copy'}); toast(`${act === 'copy' ? 'Copied' : 'Moved'} ${r.done} photo(s) to ${baseName(dest)}`); }
     catch (err) { toast(err.message); }
     reload();
@@ -471,7 +657,7 @@ function resizeDialog(ims) {
 $('#helpbtn').onclick = () => modal(`<h2>Keyboard shortcuts</h2><div id="keys">
   <b>Browsing</b><br><kbd>←↑→↓</kbd> move<br><kbd>Shift</kbd>+arrows / click: select a range<br><kbd>⌘</kbd>+click: add to selection<br><kbd>⌘A</kbd> select all<br><kbd>Space</kbd>/<kbd>Enter</kbd> open<br><kbd>C</kbd> compare selected<br><kbd>N</kbd> rename<br><kbd>⌫</kbd> move to Trash<br>
   <b>Rating</b><br><kbd>1</kbd>–<kbd>5</kbd> stars<br><kbd>X</kbd> reject (again to undo)<br><kbd>0</kbd> clear<br>In the viewer, add <kbd>Shift</kbd> to rate and jump to the next<br>
-  <b>Viewer</b><br><kbd>←→</kbd> previous / next<br>pinch, <kbd>⌘</kbd>+scroll, <kbd>+</kbd><kbd>−</kbd> zoom<br>double-click or <kbd>Z</kbd>: 100% / fit<br><kbd>R</kbd>/<kbd>L</kbd> rotate, <kbd>H</kbd> flip<br><kbd>C</kbd> crop, <kbd>Enter</kbd> apply<br><kbd>⌘Z</kbd> undo<br><kbd>I</kbd> info · <kbd>F</kbd> full screen · <kbd>S</kbd> slideshow<br><kbd>Esc</kbd>/<kbd>Space</kbd> close</div>`, () => {}, 'Got it');
+  <b>Viewer</b><br><kbd>←→</kbd> previous / next<br>pinch, <kbd>⌘</kbd>+scroll, <kbd>+</kbd><kbd>−</kbd> zoom<br>double-click or <kbd>Z</kbd>: 100% / fit<br><kbd>R</kbd>/<kbd>L</kbd> rotate, <kbd>H</kbd> flip<br><kbd>C</kbd> crop, <kbd>Enter</kbd> apply<br><kbd>A</kbd> adjust brightness / colour<br><kbd>⌘Z</kbd> undo<br><kbd>I</kbd> info · <kbd>F</kbd> full screen · <kbd>S</kbd> slideshow<br><kbd>Esc</kbd>/<kbd>Space</kbd> close</div>`, () => {}, 'Got it');
 
 /* ---------- viewer ---------- */
 const V = $('#viewer'), img = $('#vimg'), stage = $('#vstage');
@@ -480,13 +666,15 @@ let slideTimer = null;
 const cur = () => S.list[S.vi];
 function openViewer(list, i) { if (!list.length) return; S.list = list; V.style.display = 'flex'; show(i); }
 const viewerOpen = () => V.style.display === 'flex';
+let adjusting = false;
 async function closeViewer() {
   if (cropping) return endCrop();
+  if (adjusting) return endAdjust();
   stopSlide();
   if (document.fullscreenElement) document.exitFullscreen();
   await flushRotate(); V.style.display = 'none';
   const i = S.shown.findIndex(x => x.p === cur()?.p);
-  if (i >= 0 && S.sec === 'browse') { S.focus = i; if (!S.sel.has(i)) S.sel = new Set([i]); S.anchor = i; refreshSelClasses(); tileEl(i)?.scrollIntoView({block: 'nearest'}); }
+  if (i >= 0 && S.sec === 'browse') { S.focus = i; if (!S.touch && !S.sel.has(i)) S.sel = new Set([i]); S.anchor = i; refreshSelClasses(); scrollToIndex(i); }
 }
 function applyT(anim) {
   img.classList.toggle('anim', !!anim);
@@ -512,7 +700,7 @@ function zoomAt(z, cx, cy) {
 }
 const stageCenter = () => { const r = stage.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
 stage.addEventListener('wheel', e => {
-  if (cropping) return;
+  if (cropping || adjusting) return;
   e.preventDefault();
   if (e.ctrlKey || e.metaKey) zoomAt(Z.z * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), e.clientX, e.clientY);
   else if (Z.z > 1.01) { Z.x -= e.deltaX; Z.y -= e.deltaY; applyT(); }
@@ -524,10 +712,52 @@ stage.addEventListener('gesturestart', e => { e.preventDefault(); g0 = Z.z; });
 stage.addEventListener('gesturechange', e => { e.preventDefault(); if (!cropping) zoomAt(g0 * e.scale, e.clientX, e.clientY); });
 $('#cmpgrid').addEventListener('gesturestart', e => { e.preventDefault(); g0 = C.z; });
 $('#cmpgrid').addEventListener('gesturechange', e => { e.preventDefault(); C.z = Math.max(1, Math.min(20, g0 * e.scale)); if (C.z === 1) C.x = C.y = 0; renderCompare(); });
-let pan = null;
-stage.addEventListener('pointerdown', e => { if (cropping || Z.z <= 1.01 || e.target.closest('button')) return; pan = {x: e.clientX - Z.x, y: e.clientY - Z.y}; stage.setPointerCapture(e.pointerId); });
-stage.addEventListener('pointermove', e => { if (pan) { Z.x = e.clientX - pan.x; Z.y = e.clientY - pan.y; applyT(); } });
-stage.addEventListener('pointerup', () => pan = null);
+// mouse: drag to pan when zoomed. touch: swipe for next/previous, swipe down to close,
+// pinch to zoom, double-tap for 100%.
+const ptrs = new Map();
+let pstart = null, pinch0 = null, lastTap = 0;
+stage.addEventListener('pointerdown', e => {
+  if (cropping || e.target.closest('button')) return;
+  S.touch = e.pointerType === 'touch';
+  ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+  if (ptrs.size === 1) pstart = {x: e.clientX, y: e.clientY, X: Z.x, Y: Z.y, t: Date.now(), touch: S.touch};
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch0 = {d: Math.hypot(a.x - b.x, a.y - b.y), z: Z.z}; pstart = null; }
+});
+stage.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (ptrs.size === 2 && pinch0) {
+    const [a, b] = [...ptrs.values()];
+    zoomAt(pinch0.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch0.d, (a.x + b.x) / 2, (a.y + b.y) / 2);
+  } else if (pstart) {
+    const dx = e.clientX - pstart.x, dy = e.clientY - pstart.y;
+    if (Z.z > 1.01) { Z.x = pstart.X + dx; Z.y = pstart.Y + dy; applyT(); }
+    else if (pstart.touch) { Z.x = dx; Z.y = Math.max(0, dy); img.style.opacity = 1 - Math.min(.6, Math.max(0, dy) / 400); applyT(); }
+  }
+});
+const pend = e => {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (ptrs.size) return;
+  img.style.opacity = '';
+  if (pinch0) { pinch0 = null; return; }
+  if (!pstart) return;
+  const dx = e.clientX - pstart.x, dy = e.clientY - pstart.y, dt = Date.now() - pstart.t, wasTouch = pstart.touch;
+  pstart = null;
+  if (!wasTouch || Z.z > 1.01) { if (wasTouch && Math.hypot(dx, dy) < 10) tapCheck(e); return; }
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) return show(S.vi + (dx < 0 ? 1 : -1));
+  if (dy > 120) { resetZoom(); return closeViewer(); }
+  resetZoom(true);
+  if (Math.hypot(dx, dy) < 10 && dt < 300) tapCheck(e);
+};
+function tapCheck(e) {
+  const now = Date.now();
+  if (now - lastTap < 320) { lastTap = 0; toggle100(e.clientX, e.clientY); }
+  else lastTap = now;
+}
+stage.addEventListener('pointerup', pend);
+stage.addEventListener('pointercancel', pend);
 function toggle100(cx, cy) {
   if (Z.z > 1.01) return resetZoom(true);
   const im = cur();
@@ -535,11 +765,12 @@ function toggle100(cx, cy) {
   if (cx === undefined) [cx, cy] = stageCenter();
   zoomAt(one > 1.05 ? one : 2, cx, cy);
 }
-img.ondblclick = e => { if (!cropping) toggle100(e.clientX, e.clientY); };
+img.ondblclick = e => { if (!cropping && !adjusting && !S.touch) toggle100(e.clientX, e.clientY); };
 
 async function show(i) {
   await flushRotate();
   if (cropping) endCrop();
+  if (adjusting) endAdjust();
   if (!S.list.length) return closeViewer();
   S.vi = (i + S.list.length) % S.list.length;
   const im = cur();
@@ -556,10 +787,16 @@ async function show(i) {
     if (cur() !== im) return;
     im.w = inf.w; im.h = inf.h; im.info = inf;
     renderTitle(); renderInfo();
-    for (const b of ['#rl', '#rr', '#fh', '#cropbtn']) $(b).disabled = !inf.editable;
+    for (const b of ['#rl', '#rr', '#fh', '#cropbtn', '#adjbtn']) $(b).disabled = !inf.editable;
   } catch (e) {}
 }
+function renderRateBar() {
+  const im = cur(); if (!im) return;
+  $('#vrate').innerHTML = [1,2,3,4,5].map(n => `<span data-vr="${n}" class="${im.r >= n ? 'on' : ''}">★</span>`).join('') + `<b data-vr="-1" class="${im.r === -1 ? 'on' : ''}" title="Reject">✕</b>`;
+}
+$('#vrate').addEventListener('click', async e => { const v = e.target.dataset.vr; if (v === undefined) return; const im = cur(); await rate([im], +v === im.r && +v > 0 ? 0 : +v); renderTitle(); renderInfo(); });
 function renderTitle() {
+  renderRateBar();
   const im = cur(), inf = im.info;
   $('#vtitle').innerHTML = `${esc(baseName(im.p))} <small>${S.vi + 1} of ${S.list.length}</small>` +
     (inf ? `<small>${inf.w ? inf.w + ' × ' + inf.h + ' · ' : ''}${human(inf.size)}${inf.taken ? ' · ' + esc(inf.taken) : ''}</small>` : '') +
@@ -654,11 +891,44 @@ $('#undo').onclick = async () => {
   catch (e) { toast(e.message); }
 };
 
+/* ---------- adjust (brightness / contrast / colour / warmth) ---------- */
+const AV = () => ({b: $('#ab').value / 100, c: $('#ac').value / 100, s: $('#as').value / 100, w: $('#aw').value / 100});
+function previewAdjust() {
+  const v = AV(), k = 1 + v.w * 0.15;
+  $('#warmm').setAttribute('values', `${k} 0 0 0 0 0 1 0 0 0 0 0 ${1 / k} 0 0 0 0 0 1 0`);
+  img.style.filter = `${v.w ? 'url(#warm) ' : ''}brightness(${v.b}) contrast(${v.c}) saturate(${v.s})`;
+}
+async function startAdjust() {
+  if ($('#adjbtn').disabled || cropping || adjusting) return;
+  await flushRotate(); resetZoom();
+  adjusting = true;
+  ['#ab', '#ac', '#as'].forEach(x => $(x).value = 100); $('#aw').value = 0;
+  $('#tools').style.display = 'none'; $('#adjbar').style.display = 'inline-flex';
+  previewAdjust();
+}
+function endAdjust() { adjusting = false; img.style.filter = ''; $('#tools').style.display = ''; $('#adjbar').style.display = 'none'; }
+['#ab', '#ac', '#as', '#aw'].forEach(x => $(x).oninput = previewAdjust);
+['#ab', '#ac', '#as', '#aw'].forEach(x => $(x).ondblclick = () => { $(x).value = x === '#aw' ? 0 : 100; previewAdjust(); });
+$('#adjbtn').onclick = startAdjust;
+$('#areset').onclick = () => { ['#ab', '#ac', '#as'].forEach(x => $(x).value = 100); $('#aw').value = 0; previewAdjust(); };
+$('#acancel').onclick = endAdjust;
+async function saveAdjust(auto) {
+  const v = AV(), im = cur();
+  if (!auto && v.b === 1 && v.c === 1 && v.s === 1 && v.w === 0) return endAdjust();
+  toast('Saving…', 60000);
+  try {
+    const r = await api('/api/adjust', auto ? {p: im.p, auto: true} : {p: im.p, brightness: v.b, contrast: v.c, saturation: v.s, warmth: v.w});
+    endAdjust(); refreshCurrent(r.v); toast((auto ? 'Auto-enhanced' : 'Saved') + '. ↶ Undo brings the original back.');
+  } catch (e) { toast('Could not save: ' + e.message); }
+}
+$('#asave').onclick = () => saveAdjust(false);
+$('#aauto').onclick = () => saveAdjust(true);
+
 /* ---------- crop ---------- */
 let cropping = false, ratio = 0, box = null, drag = null;
 const layer = $('#croplayer'), cbox = $('#cropbox');
 async function startCrop() {
-  if ($('#cropbtn').disabled || cropping) return;
+  if ($('#cropbtn').disabled || cropping || adjusting) return;
   await flushRotate();
   resetZoom();
   cropping = true;
@@ -798,6 +1068,8 @@ document.addEventListener('keydown', async e => {
     if (k !== 's' && k !== 'S') stopSlide();
     if (k === 'Escape' || (k === ' ' && !cropping)) { e.preventDefault(); if (k === 'Escape' && document.fullscreenElement) return; closeViewer(); }
     else if (cropping) { if (k === 'Enter') applyCrop(false); }
+    else if (adjusting) { if (k === 'Enter') saveAdjust(false); }
+    else if ((k === 'a' || k === 'A') && !cmd) startAdjust();
     else if (k === 'ArrowLeft') show(S.vi - 1);
     else if (k === 'ArrowRight') show(S.vi + 1);
     else if (digit !== null && !cmd) { await rate([cur()], digit); renderTitle(); renderInfo(); if (e.shiftKey) show(S.vi + 1); }
@@ -819,9 +1091,12 @@ document.addEventListener('keydown', async e => {
 
   if (S.sec !== 'browse') return;
   const n = S.shown.length; if (!n) return;
-  const c = columns(), f = S.focus;
-  const moves = {ArrowRight: 1, ArrowLeft: -1, ArrowDown: c, ArrowUp: -c};
-  if (k in moves) { e.preventDefault(); setFocus(f < 0 ? 0 : f + moves[k], e.shiftKey ? 'extend' : 'single'); }
+  const f = S.focus;
+  if (k.startsWith('Arrow')) {
+    e.preventDefault();
+    const to = f < 0 ? 0 : k === 'ArrowRight' ? f + 1 : k === 'ArrowLeft' ? f - 1 : vertical(f, k === 'ArrowDown' ? 1 : -1);
+    setFocus(to, e.shiftKey ? 'extend' : 'single');
+  }
   else if (k === 'a' && cmd) { e.preventDefault(); S.sel = new Set(S.shown.map((_, i) => i)); refreshSelClasses(); }
   else if (k === 'Escape') { S.sel.clear(); refreshSelClasses(); }
   else if ((k === ' ' || k === 'Enter') && f >= 0) { e.preventDefault(); $('#selbar [data-act=open]').click(); }

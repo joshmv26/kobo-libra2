@@ -25,12 +25,11 @@ import sqlite3
 import sys
 import time
 import urllib.parse
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 try:
-    from PIL import Image, ImageOps
-    import imagehash
+    from PIL import Image, ImageOps, ImageEnhance
 except ImportError:
     sys.exit("Missing libraries. Run:  python3 -m pip install -r requirements.txt")
 
@@ -56,6 +55,46 @@ SKIP_DIR_SUFFIXES = (".photoslibrary", ".aplibrary", ".lrdata", ".lrcat-data",
 
 CACHE_PATH = Path.home() / ".photo_dedupe_cache.sqlite"
 
+# --------------------------------------------------------------------------
+# Visual fingerprints (same method as the "imagehash" library, but with no
+# extra dependencies so it also runs on Android/Termux and Chromebooks).
+# --------------------------------------------------------------------------
+
+_RESAMPLE = getattr(Image, "Resampling", Image).LANCZOS
+_DCT = None
+
+
+def _bits_to_hex(bits):
+    v = 0
+    for b in bits:
+        v = (v << 1) | (1 if b else 0)
+    return f"{v:0{len(bits) // 4}x}"
+
+
+def phash(img):
+    """Perceptual hash: low frequencies of a 32x32 DCT, 64 bits."""
+    global _DCT
+    import math
+    n = 32
+    g = img.convert("L").resize((n, n), _RESAMPLE)
+    px = g.tobytes()  # one byte per pixel (grayscale)
+    rows = [px[i * n:(i + 1) * n] for i in range(n)]
+    if _DCT is None:
+        _DCT = [[math.cos(math.pi * (2 * x + 1) * k / (2 * n)) for x in range(n)] for k in range(8)]
+    # 2-D DCT-II, only the 8x8 lowest frequencies are needed
+    tmp = [[sum(c[x] * row[x] for x in range(n)) for c in _DCT] for row in rows]   # n x 8
+    low = [[sum(_DCT[u][y] * tmp[y][v] for y in range(n)) for v in range(8)] for u in range(8)]
+    flat = [x for r in low for x in r]
+    med = sorted(flat)[32] / 2 + sorted(flat)[31] / 2
+    return _bits_to_hex([x > med for x in flat])
+
+
+def dhash(img):
+    """Difference hash: is each pixel brighter than its right neighbour? 64 bits."""
+    g = img.convert("L").resize((9, 8), _RESAMPLE)
+    px = g.tobytes()  # one byte per pixel (grayscale)
+    return _bits_to_hex([px[r * 9 + c + 1] > px[r * 9 + c] for r in range(8) for c in range(8)])
+
 
 # --------------------------------------------------------------------------
 # Scanning
@@ -69,7 +108,7 @@ def find_images(roots, exclude):
             keep = []
             for d in dirnames:
                 full = (dp / d).resolve()
-                if d.startswith(".") or d.lower().endswith(SKIP_DIR_SUFFIXES):
+                if d.startswith(".") or d.lower().endswith(SKIP_DIR_SUFFIXES) or d == "Photos Trash":
                     continue
                 if any(full == e or e in full.parents for e in exclude):
                     continue
@@ -106,8 +145,8 @@ def analyze(path_str):
                 pass
             img = img.convert("RGB")
             img.thumbnail((512, 512))
-            info["phash"] = str(imagehash.phash(img))
-            info["dhash"] = str(imagehash.dhash(img))
+            info["phash"] = phash(img)
+            info["dhash"] = dhash(img)
     except Exception as e:  # unreadable/corrupt: still allow exact matching
         info["error"] = f"{type(e).__name__}: {e}"
     return info
@@ -162,7 +201,11 @@ def scan(roots, exclude, workers, use_cache, progress=None):
     if todo:
         print(f"Analyzing {len(todo):,} files with {workers} workers...")
         t0 = time.time()
-        with ProcessPoolExecutor(max_workers=workers) as ex:
+        try:
+            pool = ProcessPoolExecutor(max_workers=workers)
+        except (ImportError, OSError, NotImplementedError):
+            pool = ThreadPoolExecutor(max_workers=workers)   # Android/Termux has no process pools
+        with pool as ex:
             futs = [ex.submit(analyze, p) for p in todo]
             for n, f in enumerate(as_completed(futs), 1):
                 try:
