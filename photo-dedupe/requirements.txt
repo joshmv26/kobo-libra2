@@ -1,0 +1,3 @@
+Pillow>=10
+ImageHash>=4.3
+pillow-heif>=0.16
